@@ -1,0 +1,98 @@
+import logging
+
+from src.taskqueue.models import Task, TaskCreate, TaskStatus
+from src.taskqueue.repository import TaskRepository
+
+logger = logging.getLogger(__name__)
+
+
+class TaskNotFoundError(Exception):
+    """Задача с таким id не найдена."""
+
+    def __init__(self, task_id: int) -> None:
+        super().__init__(f"Задача {task_id} не найдена")
+        self.task_id = task_id
+
+
+class QueueEmptyError(Exception):
+    """В очереди нет ожидающих задач."""
+
+    def __init__(self) -> None:
+        super().__init__("Очередь пуста")
+
+
+class TaskService:
+    """Правила работы очереди: приоритеты, повторы, DLQ."""
+
+    def __init__(self, repo: TaskRepository, max_attempts: int = 3) -> None:
+        self._repo = repo
+        self._max_attempts = max_attempts
+
+    def create(self, data: TaskCreate) -> Task:
+        """Создать задачу и сохранить её."""
+        task = self._repo.create(data.payload, data.priority)
+        logger.info("Создана задача %s с приоритетом %s", task.id, task.priority)
+        return task
+
+    def list_tasks(self) -> list[Task]:
+        """Вернуть все задачи."""
+        return self._repo.list_all()
+
+    def take_next(self) -> Task:
+        """Взять самую важную ожидающую задачу."""
+        pending = [t for t in self._repo.list_all() if t.status == TaskStatus.PENDING]
+        if not pending:
+            raise QueueEmptyError
+        task = min(pending, key=lambda t: (t.priority, t.created_at))
+        task.status = TaskStatus.RUNNING
+        self._repo.save(task)
+        logger.info("Задача %s взята в работу", task.id)
+        return task
+
+    def complete(self, task_id: int) -> Task:
+        """Отметить задачу выполненной."""
+        task = self._get(task_id)
+        task.status = TaskStatus.DONE
+        self._repo.save(task)
+        logger.info("Задача %s выполнена", task.id)
+        return task
+
+    def fail(self, task_id: int) -> Task:
+        """Задача упала: повторить или отправить в DLQ."""
+        task = self._get(task_id)
+        task.attempts += 1
+        if task.attempts >= self._max_attempts:
+            task.status = TaskStatus.DEAD
+            logger.warning(
+                "Задача %s отправлена в DLQ после %s попыток",
+                task.id,
+                task.attempts,
+            )
+        else:
+            task.status = TaskStatus.PENDING
+            logger.info(
+                "Задача %s вернулась в очередь, попытка %s из %s",
+                task.id,
+                task.attempts,
+                self._max_attempts,
+            )
+        self._repo.save(task)
+        return task
+
+    def dead_letters(self) -> list[Task]:
+        """Вернуть задачи из dead-letter-очереди."""
+        return [t for t in self._repo.list_all() if t.status == TaskStatus.DEAD]
+
+    def stats(self) -> dict[str, int]:
+        """Посчитать задачи по статусам."""
+        tasks = self._repo.list_all()
+        return {
+            status.value: sum(1 for t in tasks if t.status == status)
+            for status in TaskStatus
+        }
+
+    def _get(self, task_id: int) -> Task:
+        task = self._repo.get(task_id)
+        if task is None:
+            raise TaskNotFoundError(task_id)
+        return task

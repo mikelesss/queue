@@ -1,0 +1,7 @@
+.git
+.idea
+.venv
+__pycache__
+tasks.db
+tests
+docs
