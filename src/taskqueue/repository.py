@@ -1,0 +1,36 @@
+from typing import Protocol
+
+from src.taskqueue.models import Task
+
+
+class TaskRepository(Protocol):
+    """Контракт хранилища задач."""
+
+    def create(self, payload: str, priority: int) -> Task: ...
+
+    def get(self, task_id: int) -> Task | None: ...
+
+    def list_all(self) -> list[Task]: ...
+
+    def save(self, task: Task) -> None: ...
+
+
+class InMemoryTaskRepository:
+    """Хранилище задач в памяти (пригодится для тестов)."""
+
+    def __init__(self) -> None:
+        self._tasks: dict[int, Task] = {}
+
+    def create(self, payload: str, priority: int) -> Task:
+        task = Task(id=len(self._tasks) + 1, payload=payload, priority=priority)
+        self._tasks[task.id] = task
+        return task
+
+    def get(self, task_id: int) -> Task | None:
+        return self._tasks.get(task_id)
+
+    def list_all(self) -> list[Task]:
+        return list(self._tasks.values())
+
+    def save(self, task: Task) -> None:
+        self._tasks[task.id] = task

@@ -1,0 +1,87 @@
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src.taskqueue.main import app, get_service
+from src.taskqueue.repository import InMemoryTaskRepository
+from src.taskqueue.service import TaskService
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    service = TaskService(InMemoryTaskRepository())
+    app.dependency_overrides[get_service] = lambda: service
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def create(client: TestClient, payload: str, priority: int) -> int:
+    response = client.post("/tasks", json={"payload": payload, "priority": priority})
+    task_id: int = response.json()["id"]
+    return task_id
+
+
+def test_health(client: TestClient) -> None:
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_create_and_list_tasks(client: TestClient) -> None:
+    create(client, "a", 2)
+
+    tasks = client.get("/tasks").json()
+
+    assert [t["payload"] for t in tasks] == ["a"]
+
+
+def test_invalid_priority_is_rejected(client: TestClient) -> None:
+    response = client.post("/tasks", json={"payload": "a", "priority": 9})
+
+    assert response.status_code == 422
+
+
+def test_next_returns_most_important_task(client: TestClient) -> None:
+    create(client, "low", 5)
+    create(client, "high", 1)
+
+    response = client.post("/tasks/next")
+
+    assert response.json()["payload"] == "high"
+
+
+def test_next_on_empty_queue_returns_404(client: TestClient) -> None:
+    response = client.post("/tasks/next")
+
+    assert response.status_code == 404
+
+
+def test_complete_unknown_task_returns_404(client: TestClient) -> None:
+    response = client.post("/tasks/999/complete")
+
+    assert response.status_code == 404
+    assert "999" in response.json()["detail"]
+
+
+def test_task_goes_to_dlq_after_three_failures(client: TestClient) -> None:
+    task_id = create(client, "a", 1)
+
+    for _ in range(3):
+        client.post(f"/tasks/{task_id}/fail")
+
+    assert [t["id"] for t in client.get("/dlq").json()] == [task_id]
+
+
+def test_stats(client: TestClient) -> None:
+    create(client, "a", 1)
+
+    assert client.get("/stats").json()["pending"] == 1
+
+
+def test_dashboard_escapes_html(client: TestClient) -> None:
+    create(client, "<b>hi</b>", 1)
+
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert "&lt;b&gt;" in response.text
+    assert "<b>hi</b>" not in response.text
