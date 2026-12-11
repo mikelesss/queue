@@ -77,11 +77,11 @@ def test_stats(client: TestClient) -> None:
     assert client.get("/stats").json()["pending"] == 1
 
 
-def test_dashboard_escapes_html(client: TestClient) -> None:
+def test_dashboard_does_not_inject_raw_html(client: TestClient) -> None:
     create(client, "<b>hi</b>", 1)
 
     response = client.get("/dashboard")
 
     assert response.status_code == 200
-    assert "&lt;b&gt;" in response.text
     assert "<b>hi</b>" not in response.text
+    assert "\\u003cb>hi\\u003c/b>" in response.text
