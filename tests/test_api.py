@@ -85,3 +85,28 @@ def test_dashboard_does_not_inject_raw_html(client: TestClient) -> None:
     assert response.status_code == 200
     assert "<b>hi</b>" not in response.text
     assert "\\u003cb>hi\\u003c/b>" in response.text
+
+
+def test_delete_task_in_any_status(client: TestClient) -> None:
+    task = client.post("/tasks", json={"payload": "a", "priority": 1}).json()
+    client.post("/tasks/next")
+
+    response = client.delete(f"/tasks/{task['id']}")
+
+    assert response.status_code == 204
+    assert all(t["id"] != task["id"] for t in client.get("/tasks").json())
+
+
+def test_delete_missing_task_returns_404(client: TestClient) -> None:
+    assert client.delete("/tasks/999999").status_code == 404
+
+
+def test_clear_removes_all_tasks(client: TestClient) -> None:
+    create(client, "a", 1)
+    create(client, "b", 2)
+    before = len(client.get("/tasks").json())
+
+    response = client.delete("/tasks")
+
+    assert response.json() == {"deleted": before}
+    assert client.get("/tasks").json() == []

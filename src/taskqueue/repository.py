@@ -14,15 +14,21 @@ class TaskRepository(Protocol):
 
     def save(self, task: Task) -> None: ...
 
+    def delete(self, task_id: int) -> bool: ...
+
+    def clear(self) -> int: ...
+
 
 class InMemoryTaskRepository:
     """Хранилище задач в памяти (пригодится для тестов)."""
 
     def __init__(self) -> None:
         self._tasks: dict[int, Task] = {}
+        self._next_id = 1
 
     def create(self, payload: str, priority: int) -> Task:
-        task = Task(id=len(self._tasks) + 1, payload=payload, priority=priority)
+        task = Task(id=self._next_id, payload=payload, priority=priority)
+        self._next_id += 1
         self._tasks[task.id] = task
         return task
 
@@ -34,3 +40,11 @@ class InMemoryTaskRepository:
 
     def save(self, task: Task) -> None:
         self._tasks[task.id] = task
+
+    def delete(self, task_id: int) -> bool:
+        return self._tasks.pop(task_id, None) is not None
+
+    def clear(self) -> int:
+        count = len(self._tasks)
+        self._tasks.clear()
+        return count

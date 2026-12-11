@@ -104,3 +104,27 @@ def test_fail_saves_task_in_repository() -> None:
     TaskService(repo).fail(1)
 
     repo.save.assert_called_once_with(task)
+
+
+def test_delete_removes_running_task() -> None:
+    service = TaskService(InMemoryTaskRepository())
+    service.create(TaskCreate(payload="a", priority=1))
+    service.take_next()
+
+    service.delete(1)
+
+    assert service.list_tasks() == []
+
+
+def test_delete_missing_task_raises() -> None:
+    service = TaskService(InMemoryTaskRepository())
+    with pytest.raises(TaskNotFoundError):
+        service.delete(42)
+
+
+def test_ids_are_not_reused_after_delete() -> None:
+    service = TaskService(InMemoryTaskRepository())
+    first = service.create(TaskCreate(payload="a", priority=1))
+    service.delete(first.id)
+    second = service.create(TaskCreate(payload="b", priority=1))
+    assert second.id != first.id

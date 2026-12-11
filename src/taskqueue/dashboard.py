@@ -39,6 +39,7 @@ button:hover{filter:brightness(1.15)}
 <div>
 <button class="ghost" id="next">Взять следующую</button>
 <button id="demo">Запустить демо</button>
+<button class="ghost" id="clear">Очистить всё</button>
 </div>
 </header>
 <div class="stats" id="stats"></div>
@@ -93,9 +94,9 @@ function el(tag,text,css){
   return e;
 }
 
-function button(label,url){
+function button(label,url,method="POST"){
   const b=el("button",label,"ghost");
-  b.onclick=async()=>{await api("POST",url);await refresh();};
+  b.onclick=async()=>{await api(method,url);await refresh();};
   return b;
 }
 
@@ -117,11 +118,13 @@ function render(){
       card.style.setProperty("--p",PRIO[t.priority]);
       card.append(el("div","#"+t.id+" "+t.payload));
       card.append(el("div","Приоритет "+t.priority+" · попыток: "+t.attempts,"meta"));
+      const a=el("div",undefined,"actions");
       if(key==="running"){
-        const a=el("div",undefined,"actions");
         a.append(button("Выполнено","/tasks/"+t.id+"/complete"),
                  button("Упала","/tasks/"+t.id+"/fail"));
-        card.append(a);
+      }
+      a.append(button("Удалить","/tasks/"+t.id,"DELETE"));
+      card.append(a);
       }
       col.append(card);
     }
@@ -137,7 +140,10 @@ $("form").onsubmit=async e=>{
 };
 
 $("next").onclick=async()=>{await api("POST","/tasks/next");await refresh();};
-
+$("clear").onclick=async()=>{
+  if(!confirm("Удалить все задачи?"))return;
+  await api("DELETE","/tasks");await refresh();
+};
 $("demo").onclick=async()=>{
   const btn=$("demo");
   if(demo){demo=false;return;}

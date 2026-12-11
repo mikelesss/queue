@@ -83,6 +83,18 @@ class TaskService:
         """Вернуть задачи из dead-letter-очереди."""
         return [t for t in self._repo.list_all() if t.status == TaskStatus.DEAD]
 
+    def delete(self, task_id: int) -> None:
+        """Удалить задачу в любом статусе."""
+        if not self._repo.delete(task_id):
+            raise TaskNotFoundError(task_id)
+        logger.info("Задача %s удалена", task_id)
+
+    def clear(self) -> int:
+        """Удалить все задачи и вернуть их число."""
+        count = self._repo.clear()
+        logger.warning("Очередь очищена, удалено задач: %s", count)
+        return count
+
     def stats(self) -> dict[str, int]:
         """Посчитать задачи по статусам."""
         tasks = self._repo.list_all()
