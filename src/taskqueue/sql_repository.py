@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, String, create_engine, select
+from sqlalchemy import delete as sql_delete
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 from src.taskqueue.models import Task, TaskStatus
@@ -73,3 +74,17 @@ class SqlTaskRepository:
                 raise LookupError(f"Задача {task.id} не найдена")
             row.status = task.status.value
             row.attempts = task.attempts
+
+    def delete(self, task_id: int) -> bool:
+        with self._sessions.begin() as session:
+            row = session.get(TaskRow, task_id)
+            if row is None:
+                return False
+            session.delete(row)
+            return True
+
+    def clear(self) -> int:
+        with self._sessions.begin() as session:
+            count = len(session.scalars(select(TaskRow.id)).all())
+            session.execute(sql_delete(TaskRow))
+            return count

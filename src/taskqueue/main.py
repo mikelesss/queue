@@ -72,6 +72,18 @@ def fail_task(task_id: int, service: Service) -> Task:
     return service.fail(task_id)
 
 
+@app.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int, service: Service) -> None:
+    """Удалить задачу в любом статусе."""
+    service.delete(task_id)
+
+
+@app.delete("/tasks")
+def clear_tasks(service: Service) -> dict[str, int]:
+    """Удалить все задачи."""
+    return {"deleted": service.clear()}
+
+
 @app.get("/dlq")
 def list_dead(service: Service) -> list[Task]:
     """Показать задачи в dead-letter-очереди."""
