@@ -29,7 +29,7 @@ button:hover{filter:brightness(1.15)}
 .col h2{font-size:15px;margin:4px 4px 12px;color:var(--muted)}
 .card{background:var(--card);border-radius:10px;padding:10px 12px;margin-bottom:10px;border-left:5px solid var(--p)}
 .meta{font-size:12px;color:var(--muted);margin-top:6px}
-.actions{margin-top:8px;display:flex;gap:6px}
+.actions{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
 .actions button{padding:5px 10px;font-size:13px}
 #toast{position:fixed;bottom:20px;right:20px;background:#ef4444;color:#fff;padding:10px 16px;border-radius:10px;display:none}
 </style></head>
@@ -125,7 +125,6 @@ function render(){
       }
       a.append(button("Удалить","/tasks/"+t.id,"DELETE"));
       card.append(a);
-      }
       col.append(card);
     }
     board.append(col);
@@ -140,10 +139,13 @@ $("form").onsubmit=async e=>{
 };
 
 $("next").onclick=async()=>{await api("POST","/tasks/next");await refresh();};
+
 $("clear").onclick=async()=>{
   if(!confirm("Удалить все задачи?"))return;
-  await api("DELETE","/tasks");await refresh();
+  await api("DELETE","/tasks");
+  await refresh();
 };
+
 $("demo").onclick=async()=>{
   const btn=$("demo");
   if(demo){demo=false;return;}
