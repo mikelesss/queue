@@ -7,12 +7,23 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from src.taskqueue.dashboard import render_dashboard
 from src.taskqueue.logging_config import setup_logging
 from src.taskqueue.models import Task, TaskCreate
-from src.taskqueue.service import QueueEmptyError, TaskNotFoundError, TaskService
+from src.taskqueue.service import (
+    InvalidStatusError,
+    QueueEmptyError,
+    TaskNotFoundError,
+    TaskService,
+)
 from src.taskqueue.sql_repository import SqlTaskRepository
 
 setup_logging()
 
 app = FastAPI(title="Task Queue")
+
+
+@app.exception_handler(InvalidStatusError)
+async def handle_conflict(request: Request, exc: InvalidStatusError) -> JSONResponse:
+    """Вернуть 409 при повторной отправке результата."""
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 @app.exception_handler(TaskNotFoundError)

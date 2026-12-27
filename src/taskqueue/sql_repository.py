@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from sqlalchemy import DateTime, String, create_engine, select
 from sqlalchemy import delete as sql_delete
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from src.taskqueue.models import Task, TaskStatus
 
@@ -40,7 +41,7 @@ class SqlTaskRepository:
     """Хранилище задач в базе данных через SQLAlchemy."""
 
     def __init__(self, url: str = "sqlite:///tasks.db") -> None:
-        engine = create_engine(url, connect_args={"check_same_thread": False})
+        engine = create_engine(url, poolclass=NullPool)
         Base.metadata.create_all(engine)
         self._sessions = sessionmaker(engine, expire_on_commit=False)
 
