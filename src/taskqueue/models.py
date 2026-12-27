@@ -14,7 +14,7 @@ class TaskStatus(StrEnum):
 
 
 class TaskCreate(BaseModel):
-    """данные, которые приходят от пользователя"""
+    """Данные от сервиса, который отправил текст."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
     payload: str = Field(min_length=1)
@@ -29,4 +29,5 @@ class Task(BaseModel):
     priority: int
     status: TaskStatus = TaskStatus.PENDING
     attempts: int = 0
+    last_error: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

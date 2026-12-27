@@ -61,10 +61,11 @@ class TaskService:
         logger.info("Задача %s выполнена", task.id)
         return task
 
-    def fail(self, task_id: int) -> Task:
+    def fail(self, task_id: int, reason: str = "Ошибка обработки") -> Task:
         """Задача упала: повторить или отправить в DLQ."""
         task = self._running(task_id)
         task.attempts += 1
+        task.last_error = reason
         if task.attempts >= self._max_attempts:
             task.status = TaskStatus.DEAD
             logger.warning(
