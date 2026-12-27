@@ -37,12 +37,13 @@ def process_one(client: httpx.Client) -> bool:
         span.set_attribute("task.attempt", task.attempts + 1)
         time.sleep(2)  # Чтобы на доске был виден этап «В работе».
         if task.payload == "!error":
-            action = "fail"
+            reason = {"reason": "Тестовый сбой при обработке !error"}
+            result = client.post(f"/tasks/{task.id}/fail", json=reason)
             logger.warning("Задача %s: тестовая ошибка", task.id)
         else:
-            action = "complete"
             logger.info("Задача %s: слов %s", task.id, len(task.payload.split()))
-        result = client.post(f"/tasks/{task.id}/{action}").raise_for_status()
+            result = client.post(f"/tasks/{task.id}/complete")
+        result.raise_for_status()
         span.set_attribute("task.status", result.json()["status"])
     return True
 

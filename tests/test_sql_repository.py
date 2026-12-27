@@ -71,3 +71,25 @@ def test_delete_and_clear(db_url: str) -> None:
     assert not repo.delete(task.id)
     assert repo.clear() == 1
     assert repo.list_all() == []
+
+
+def test_old_database_keeps_tasks(db_url: str) -> None:
+    from sqlalchemy import create_engine
+
+    engine = create_engine(db_url)
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE TABLE tasks (id INTEGER PRIMARY KEY, payload TEXT,priority INTEGER,"
+            "status TEXT, attempts INTEGER, created_at DATETIME)"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO tasks VALUES (1, 'a', 2, 'pending', 0, '2026-01-01 10:00:00')"
+        )
+    engine.dispose()
+    repo = SqlTaskRepository(db_url)
+    task = repo.list_all()[0]
+    assert task.payload == "a"
+    assert task.last_error is None
+    task.last_error = "сбой"
+    repo.save(task)
+    assert SqlTaskRepository(db_url).list_all()[0].last_error == "сбой"

@@ -85,7 +85,9 @@ def test_dashboard_does_not_inject_raw_html(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "<b>hi</b>" not in response.text
-    assert "\\u003cb>hi\\u003c/b>" in response.text
+    assert "&lt;b&gt;hi&lt;/b&gt;" in response.text
+    assert "<button" not in response.text
+    assert "<form" not in response.text
 
 
 def test_delete_task_in_any_status(client: TestClient) -> None:

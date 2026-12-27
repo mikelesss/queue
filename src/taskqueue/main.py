@@ -1,7 +1,8 @@
+import os
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Body, Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from src.taskqueue.dashboard import render_dashboard
@@ -41,7 +42,8 @@ async def handle_queue_empty(request: Request, exc: QueueEmptyError) -> JSONResp
 @lru_cache
 def get_service() -> TaskService:
     """Создаёт один общий сервис на всё приложение."""
-    return TaskService(SqlTaskRepository())
+    url = os.getenv("QUEUE_DB", "sqlite:///tasks.db")
+    return TaskService(SqlTaskRepository(url))
 
 
 Service = Annotated[TaskService, Depends(get_service)]
@@ -78,9 +80,15 @@ def complete_task(task_id: int, service: Service) -> Task:
 
 
 @app.post("/tasks/{task_id}/fail")
-def fail_task(task_id: int, service: Service) -> Task:
+def fail_task(
+    task_id: int,
+    service: Service,
+    reason: Annotated[
+        str, Body(embed=True, min_length=1, max_length=200)
+    ] = "Ошибка обработки",
+) -> Task:
     """Задача упала: повторить или отправить в DLQ."""
-    return service.fail(task_id)
+    return service.fail(task_id, reason)
 
 
 @app.delete("/tasks/{task_id}", status_code=204)
@@ -110,4 +118,4 @@ def get_stats(service: Service) -> dict[str, int]:
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard(service: Service) -> str:
     """Страница с состоянием очереди."""
-    return render_dashboard(service.stats(), service.list_tasks())
+    return render_dashboard(service.list_tasks())
