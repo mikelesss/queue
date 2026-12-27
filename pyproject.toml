@@ -6,6 +6,9 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi",
     "uvicorn",
+    "httpx<0.29",
+    "pydantic>=2",
+    "opentelemetry-sdk>=1.29",
     "sqlalchemy>=2.0",
 ]
 
@@ -15,7 +18,8 @@ dev = [
     "mypy",
     "pytest",
     "pytest-cov",
-    "httpx",
+    "black",
+    "pylint",
     "pre-commit",
 ]
 
