@@ -66,6 +66,7 @@ def test_task_goes_to_dlq_after_three_failures(client: TestClient) -> None:
     task_id = create(client, "a", 1)
 
     for _ in range(3):
+        client.post("/tasks/next")
         client.post(f"/tasks/{task_id}/fail")
 
     assert [t["id"] for t in client.get("/dlq").json()] == [task_id]

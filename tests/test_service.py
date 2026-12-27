@@ -46,6 +46,7 @@ def test_take_next_on_empty_queue_raises(service: TaskService) -> None:
 def test_complete_marks_task_done(service: TaskService) -> None:
     task = add(service, "a", 1)
 
+    service.take_next()
     result = service.complete(task.id)
 
     assert result.status == TaskStatus.DONE
@@ -54,6 +55,7 @@ def test_complete_marks_task_done(service: TaskService) -> None:
 def test_fail_returns_task_to_queue_before_limit(service: TaskService) -> None:
     task = add(service, "a", 1)
 
+    service.take_next()
     result = service.fail(task.id)
 
     assert result.status == TaskStatus.PENDING
@@ -64,6 +66,7 @@ def test_fail_moves_task_to_dlq_after_limit(service: TaskService) -> None:
     task = add(service, "a", 1)
 
     for _ in range(3):
+        service.take_next()
         service.fail(task.id)
 
     assert service.dead_letters()[0].id == task.id
@@ -91,13 +94,14 @@ def test_dead_letter_writes_warning_to_log(
 
     with caplog.at_level(logging.WARNING):
         for _ in range(3):
+            service.take_next()
             service.fail(task.id)
 
     assert "DLQ" in caplog.text
 
 
 def test_fail_saves_task_in_repository() -> None:
-    task = Task(id=1, payload="a", priority=1)
+    task = Task(id=1, payload="a", priority=1, status=TaskStatus.RUNNING)
     repo = Mock(spec=TaskRepository)
     repo.get.return_value = task
 

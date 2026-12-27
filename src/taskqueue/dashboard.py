@@ -27,7 +27,7 @@ button:hover{filter:brightness(1.15)}
 .board{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;padding:0 32px 32px}
 .col{background:var(--panel);border-radius:14px;padding:12px;min-height:200px}
 .col h2{font-size:15px;margin:4px 4px 12px;color:var(--muted)}
-.card{background:var(--card);border-radius:10px;padding:10px 12px;margin-bottom:10px;border-left:5px solid var(--p)}
+.card{overflow-wrap:anywhere;background:var(--card);border-radius:10px;padding:10px 12px;margin-bottom:10px;border-left:5px solid var(--p)}
 .meta{font-size:12px;color:var(--muted);margin-top:6px}
 .actions{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
 .actions button{padding:5px 10px;font-size:13px}
@@ -38,13 +38,13 @@ button:hover{filter:brightness(1.15)}
 <h1>Очередь задач</h1>
 <div>
 <button class="ghost" id="next">Взять следующую</button>
-<button id="demo">Запустить демо</button>
+<button id="demo">Добавить 3 примера</button>
 <button class="ghost" id="clear">Очистить всё</button>
 </div>
 </header>
 <div class="stats" id="stats"></div>
 <form id="form">
-<input id="payload" placeholder="Что нужно сделать?" required>
+<input id="payload" placeholder="Текст для подсчёта слов" required>
 <select id="priority">
 <option value="1">Приоритет 1 (срочно)</option>
 <option value="2">Приоритет 2</option>
@@ -60,7 +60,7 @@ button:hover{filter:brightness(1.15)}
 const COLS=[["pending","Ожидают","#f59e0b"],["running","В работе","#38bdf8"],["done","Готово","#22c55e"],["dead","DLQ","#ef4444"]];
 const PRIO=["","#ef4444","#f97316","#eab308","#3b82f6","#64748b"];
 let state=__INITIAL__;
-let demo=false;
+
 const $=id=>document.getElementById(id);
 
 function toast(msg){
@@ -117,7 +117,7 @@ function render(){
       const card=el("div",undefined,"card");
       card.style.setProperty("--p",PRIO[t.priority]);
       card.append(el("div","#"+t.id+" "+t.payload));
-      card.append(el("div","Приоритет "+t.priority+" · попыток: "+t.attempts,"meta"));
+      card.append(el("div","Приоритет "+t.priority+" · ошибок: "+t.attempts,"meta"));
       const a=el("div",undefined,"actions");
       if(key==="running"){
         a.append(button("Выполнено","/tasks/"+t.id+"/complete"),
@@ -147,27 +147,14 @@ $("clear").onclick=async()=>{
 };
 
 $("demo").onclick=async()=>{
-  const btn=$("demo");
-  if(demo){demo=false;return;}
-  demo=true;btn.textContent="Остановить демо";
-  for(let i=1;i<=8;i++){
-    await api("POST","/tasks",
-      {payload:"Задача "+i,priority:1+Math.floor(Math.random()*5)});
+  for(const [payload,priority] of [["Проверить отчёт",5],["Срочно",1],["!error",3]]){
+    await api("POST","/tasks",{payload,priority});
   }
   await refresh();
-  while(demo){
-    const t=await api("POST","/tasks/next");
-    if(!t)break;
-    await refresh();
-    await new Promise(r=>setTimeout(r,1500));
-    await api("POST","/tasks/"+t.id+(Math.random()<0.6?"/fail":"/complete"));
-    await refresh();
-  }
-  demo=false;btn.textContent="Запустить демо";
 };
 
 render();
-setInterval(()=>{if(!demo)refresh();},3000);
+setInterval(refresh,1000);
 </script>
 </body></html>
 """

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TaskStatus(StrEnum):
@@ -16,7 +16,8 @@ class TaskStatus(StrEnum):
 class TaskCreate(BaseModel):
     """данные, которые приходят от пользователя"""
 
-    payload: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+    payload: str = Field(min_length=1)
     priority: int = Field(default=3, ge=1, le=5)
 
 
