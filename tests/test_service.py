@@ -132,3 +132,9 @@ def test_ids_are_not_reused_after_delete() -> None:
     service.delete(first.id)
     second = service.create(TaskCreate(payload="b", priority=1))
     assert second.id != first.id
+
+
+def test_fifo(service: TaskService) -> None:
+    first = add(service, "раньше", 2)
+    add(service, "позже", 2)
+    assert service.take_next().id == first.id

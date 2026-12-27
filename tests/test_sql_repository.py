@@ -61,3 +61,13 @@ def test_save_unknown_task_raises(db_url: str) -> None:
 
     with pytest.raises(LookupError):
         repo.save(task)
+
+
+def test_delete_and_clear(db_url: str) -> None:
+    repo = SqlTaskRepository(db_url)
+    task = repo.create("первая", 3)
+    repo.create("вторая", 1)
+    assert repo.delete(task.id)
+    assert not repo.delete(task.id)
+    assert repo.clear() == 1
+    assert repo.list_all() == []

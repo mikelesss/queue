@@ -111,3 +111,19 @@ def test_clear_removes_all_tasks(client: TestClient) -> None:
 
     assert response.json() == {"deleted": before}
     assert client.get("/tasks").json() == []
+
+
+@pytest.mark.parametrize("action", ["complete", "fail"])
+def test_cannot_change_pending_or_finished(client: TestClient, action: str) -> None:
+    task_id = create(client, "a", 3)
+    url = f"/tasks/{task_id}/{action}"
+    assert client.post(url).status_code == 409
+    client.post("/tasks/next")
+    client.post(f"/tasks/{task_id}/complete")
+    assert client.post(url).status_code == 409
+    assert client.get("/tasks").json()[0]["status"] == "done"
+
+
+@pytest.mark.parametrize("payload", ["", "   "])
+def test_empty_text(client: TestClient, payload: str) -> None:
+    assert client.post("/tasks", json={"payload": payload}).status_code == 422
