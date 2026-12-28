@@ -225,3 +225,5 @@ __marimo__/
 tasks.db
 
 .idea/
+photos/
+demo-*.db

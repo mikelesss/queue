@@ -1,4 +1,4 @@
-"""Обработчик текстовых задач. Запускается отдельно от API."""
+"""Обработчик текстов и фотографий. Запускается отдельно от API."""
 
 import logging
 import os
@@ -7,8 +7,10 @@ import time
 import httpx
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
+from PIL import Image, UnidentifiedImageError
 
 from src.taskqueue.models import Task
+from src.taskqueue.photos import process_photo
 
 logger = logging.getLogger(__name__)
 provider = TracerProvider()
@@ -36,12 +38,27 @@ def process_one(client: httpx.Client) -> bool:
         span.set_attribute("task.id", task.id)
         span.set_attribute("task.attempt", task.attempts + 1)
         time.sleep(2)  # Чтобы на доске был виден этап «В работе».
-        if task.payload == "!error":
-            reason = {"reason": "Тестовый сбой при обработке !error"}
-            result = client.post(f"/tasks/{task.id}/fail", json=reason)
-            logger.warning("Задача %s: тестовая ошибка", task.id)
+        try:
+            if task.payload.startswith("photo:"):
+                process_photo(task.payload)
+                logger.info("Выполнен шаг %s", task.payload)
+            elif task.payload == "!error":
+                raise ValueError("Тестовый сбой при обработке !error")
+            else:
+                logger.info("Задача %s: слов %s", task.id, len(task.payload.split()))
+        except UnidentifiedImageError:
+            reason = "Не удалось прочитать JPEG или PNG"
+        except (OSError, SyntaxError, Image.DecompressionBombError):
+            reason = "Ошибка чтения или записи фотографии"
+        except ValueError as error:
+            reason = str(error)
         else:
-            logger.info("Задача %s: слов %s", task.id, len(task.payload.split()))
+            reason = ""
+
+        if reason:
+            logger.warning("Задача %s: %s", task.id, reason)
+            result = client.post(f"/tasks/{task.id}/fail", json={"reason": reason})
+        else:
             result = client.post(f"/tasks/{task.id}/complete")
         result.raise_for_status()
         span.set_attribute("task.status", result.json()["status"])
