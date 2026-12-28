@@ -1,6 +1,8 @@
-"""Имитирует сервис, которому нужно обработать несколько текстов."""
+"""Имитирует сервис, которому нужно обработать тексты или фотографии."""
 
+import argparse
 import logging
+from pathlib import Path
 
 import httpx
 
@@ -20,10 +22,22 @@ def send_batch(client: httpx.Client) -> None:
 def main() -> None:
     """Запустить одну отправку и закрыть соединение."""
     logging.basicConfig(level=logging.INFO)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--photo", type=Path, help="Снимок JPEG или PNG")
+    args = parser.parse_args()
     try:
         with httpx.Client(base_url="http://127.0.0.1:8000") as client:
-            send_batch(client)
-    except httpx.HTTPError as error:
+            if args.photo:
+                response = client.post(
+                    "/uploads",
+                    content=args.photo.read_bytes(),
+                    headers={"Content-Type": "application/octet-stream"},
+                )
+                response.raise_for_status()
+                logger.info("Загрузка принята: %s", response.json()["payload"])
+            else:
+                send_batch(client)
+    except (httpx.HTTPError, OSError) as error:
         logger.error("Отправка остановлена: %s", error)
         raise SystemExit(1) from error
 
