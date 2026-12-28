@@ -2,7 +2,7 @@
 
 Сервис выдаёт задачи по приоритету, считает ошибки и после третьего сбоя
 убирает задачу из выдачи в DLQ. На доске видно, что ждёт, что выполняется
-и чем закончилась обработка. Пример работы в фоне — подсчёт слов.
+и чем закончилась обработка. Основной пример — [загрузка фото в соцсеть](docs/SPEECH.md). Ниже также оставлен простой тест с текстом.
 
 ## Запуск в Windows
 
@@ -11,10 +11,10 @@
 и откройте терминал заново.
 
 Пока этапы не слиты в main, полная версия находится в ветке
-`feature/producer-monitor`. Для новой копии выполните один раз:
+`feature/photo-tasks`. Для новой копии выполните один раз:
 
 ```powershell
-git clone -b feature/producer-monitor https://github.com/mikelesss/queue.git
+git clone -b feature/photo-tasks https://github.com/mikelesss/queue.git
 cd queue
 uv sync --locked
 uv run pre-commit install
@@ -99,3 +99,22 @@ docker run --rm -p 127.0.0.1:8000:8000 task-queue:local
 3. [Обработчик](src/taskqueue/worker.py) и [PR №7](https://github.com/mikelesss/queue/pull/7).
 4. [Тесты](tests) и [PR №8](https://github.com/mikelesss/queue/pull/8).
 5. [Отчёт](docs/REPORT.md) и [сценарий защиты](docs/DEFENSE.md).
+
+## Загрузка фото в учебную соцсеть
+
+[Полная речь и пошаговое демо](docs/SPEECH.md) · [Требования и код](docs/CHECKLIST.md)
+
+При запущенном локальном API вместо текстового примера выполните в папке проекта
+
+```powershell
+$photo = Read-Host "Полный путь к JPEG или PNG без кавычек"
+uv run python -m src.taskqueue.producer --photo "$photo"
+uv run python -m src.taskqueue.worker
+```
+
+Один запрос создаёт проверку. После неё сервис ставит сохранение и чтение
+размеров. После обоих результатов создаётся публикация. Обновите
+[локальную ленту](http://127.0.0.1:8000/feed), чтобы увидеть JSON поста.
+Снимки остаются в photos. API и worker должны видеть одну папку.
+Для Docker добавьте к docker run параметр `-v "${PWD}/photos:/app/photos"`
+перед именем образа. Папка должна существовать.
