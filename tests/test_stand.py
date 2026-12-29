@@ -72,6 +72,16 @@ def test_page_has_controls(client: TestClient) -> None:
     assert "Новая задача" in response.text
 
 
+def test_page_uses_browser_api_url(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QUEUE_PUBLIC_API", "http://localhost:9000")
+
+    response = client.get("/")
+
+    assert "http://localhost:9000/dashboard" in response.text
+
+
 def test_create_task_from_stand(client: TestClient, gateway: FakeGateway) -> None:
     response = client.post("/api/tasks", json={"payload": "a", "priority": 2})
 

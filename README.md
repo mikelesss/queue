@@ -81,6 +81,34 @@ uv run uvicorn demo.stand:app --port 8001 --no-access-log
 Вместо стенда для ручных проверок можно использовать
 [Swagger](http://127.0.0.1:8000/docs).
 
+## Запуск через Docker Compose
+
+Если установлен Docker, сервис и стенд можно поднять одной командой:
+
+```powershell
+docker compose up --build
+```
+
+Откройте [стенд](http://127.0.0.1:8001) и
+[доску](http://127.0.0.1:8000/dashboard). Compose запускает два сервиса:
+
+- `api` — очередь с SQLite в томе `queue-data`;
+- `stand` — веб-стенд с фотографиями в томе `demo-photos`. Это отдельный
+  образ, собранный из `Dockerfile.demo`; API про демо не знает.
+
+В сети Compose стенд обращается к API по `http://api:8000`. Адрес для
+ссылок в браузере задаёт `QUEUE_PUBLIC_API`; в compose это
+`http://127.0.0.1:8000`. Остановите сервисы через Ctrl+C и
+`docker compose down`. Команда `docker compose down -v` дополнительно
+удаляет базу и фотографии.
+
+Обработчик в compose не входит. Его можно запустить внутри контейнера
+стенда, где доступны демо-код и том с фотографиями:
+
+```powershell
+docker compose exec stand python -m demo.worker
+```
+
 ## Проверка API
 
 Браузер нужен только для наблюдения. Данные хранятся в tasks.db.

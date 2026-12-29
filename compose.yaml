@@ -1,0 +1,40 @@
+services:
+  api:
+    build: .
+    environment:
+      QUEUE_DB: sqlite:////app/data/tasks.db
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - queue-data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  stand:
+    build:
+      context: .
+      dockerfile: Dockerfile.demo
+    environment:
+      QUEUE_API: http://api:8000
+      QUEUE_PUBLIC_API: http://127.0.0.1:8000
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - demo-photos:/app/photos
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  queue-data:
+  demo-photos:

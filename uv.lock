@@ -1392,6 +1392,9 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
+demo = [
+    { name = "pillow" },
+]
 dev = [
     { name = "black" },
     { name = "mypy" },
@@ -1415,6 +1418,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
+demo = [{ name = "pillow", specifier = ">=13.0.0" }]
 dev = [
     { name = "black" },
     { name = "mypy" },

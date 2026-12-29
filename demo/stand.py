@@ -14,6 +14,11 @@ from demo.photos import published_posts, receive_photo
 API_URL = os.getenv("QUEUE_API", "http://127.0.0.1:8000")
 
 
+def public_api_url() -> str:
+    """Вернуть адрес API, доступный из браузера пользователя."""
+    return os.getenv("QUEUE_PUBLIC_API", API_URL)
+
+
 class QueueError(Exception):
     """Сервис очереди ответил ошибкой или недоступен."""
 
@@ -107,8 +112,9 @@ async def handle_queue_error(request: Request, exc: QueueError) -> JSONResponse:
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
     """Показать страницу ручного стенда."""
-    return PAGE.replace("__API_URL__", API_URL).replace(
-        "__DASHBOARD_URL__", f"{API_URL}/dashboard"
+    browser_api = public_api_url()
+    return PAGE.replace("__API_URL__", browser_api).replace(
+        "__DASHBOARD_URL__", f"{browser_api}/dashboard"
     )
 
 

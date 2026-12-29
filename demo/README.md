@@ -39,6 +39,32 @@ uv run uvicorn demo.stand:app --port 8001 --no-access-log
 $env:QUEUE_API = "http://127.0.0.1:8000"
 ```
 
+Если API доступен из браузера по другому адресу, чем из самого стенда,
+укажите его отдельно. Например, в Docker Compose стенд обращается к
+`http://api:8000`, а ссылки на странице должны вести на
+`http://127.0.0.1:8000`:
+
+```powershell
+$env:QUEUE_PUBLIC_API = "http://127.0.0.1:8000"
+```
+
+## Запуск через Docker Compose
+
+Из корня проекта:
+
+```powershell
+docker compose up --build
+```
+
+Стенд откроется на `http://127.0.0.1:8001`, сервис — на
+`http://127.0.0.1:8000/dashboard`. Compose использует `Dockerfile` для
+API и `Dockerfile.demo` для стенда. База и фотографии хранятся в именованных
+томах. Демо-обработчик запускается внутри контейнера стенда:
+
+```powershell
+docker compose exec stand python -m demo.worker
+```
+
 Текстовый пример:
 
 ```powershell
