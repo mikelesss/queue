@@ -141,8 +141,6 @@ pre{white-space:pre-wrap;word-break:break-word}
 <body>
 <header>
 <h1>Тестовый стенд</h1>
-<p>Тонкий клиент к <code>__API_URL__</code>. Сервис очереди остаётся отдельным
-приложением. <a href="__DASHBOARD_URL__" target="_blank">Открыть доску сервиса</a></p>
 </header>
 
 <div class="panel">
