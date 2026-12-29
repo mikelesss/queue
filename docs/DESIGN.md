@@ -20,7 +20,6 @@ flowchart LR
     Browser[Браузер] -->|GET /dashboard| API
     Worker[Фоновый обработчик] -->|HTTP| API
     API --> Service[TaskService]
-    GUI[Окно tkinter] --> Service
     Service --> Repo[TaskRepository]
     Repo --> SQL[SQLAlchemy и SQLite]
     Repo --> Mem[Память в тестах]
@@ -69,7 +68,6 @@ stateDiagram-v2
   Для проверки HTTP-клиента можно подменить ответы через MockTransport.
 - TestClient проверяет API, временный файл — SQLite, Testcontainers —
   запросы к собранному образу. Порог покрытия src составляет 80%.
-  Окно tkinter проверяется вручную и исключено из измерения.
 - CI проверяет формат, линтеры, строгие типы, тесты и сборку.
 - Один процесс API и один потребитель. Запускайте только один экземпляр worker. Если обработчик остановился после выдачи, задача останется
   в running. Её можно завершить через API. Для нескольких серверов нужны

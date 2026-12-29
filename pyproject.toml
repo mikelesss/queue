@@ -44,9 +44,6 @@ testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-m 'not docker' --cov=src --cov-report=term-missing --cov-fail-under=80"
 
-[tool.coverage.run]
-omit = ["src/taskqueue/gui.py"]
-
 [tool.pylint.typecheck]
 # SQLAlchemy добавляет begin к фабрике сессий.
 ignored-classes = ["sqlalchemy.orm.session.sessionmaker"]
