@@ -20,8 +20,10 @@ class TaskRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     payload: Mapped[str] = mapped_column(String)
     priority: Mapped[int]
+    kind: Mapped[str] = mapped_column(String, default="text")
     status: Mapped[str] = mapped_column(String)
     last_error: Mapped[str | None]
+    result: Mapped[str | None]
     attempts: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -32,9 +34,11 @@ def _to_task(row: TaskRow) -> Task:
         id=row.id,
         payload=row.payload,
         priority=row.priority,
+        kind=row.kind,
         status=TaskStatus(row.status),
         attempts=row.attempts,
         last_error=row.last_error,
+        result=row.result,
         created_at=row.created_at.replace(tzinfo=UTC),
     )
 
@@ -45,20 +49,27 @@ class SqlTaskRepository:
     def __init__(self, url: str = "sqlite:///tasks.db") -> None:
         engine = create_engine(url, poolclass=NullPool)
         Base.metadata.create_all(engine)
-        # В старой базе ещё нет причины ошибки. Сохраняем существующие задачи.
-        columns = inspect(engine).get_columns("tasks")
-        if "last_error" not in {column["name"] for column in columns}:
-            with engine.begin() as connection:
+        # Старые базы не знают новых полей. Сохраняем существующие задачи.
+        columns = {column["name"] for column in inspect(engine).get_columns("tasks")}
+        with engine.begin() as connection:
+            if "last_error" not in columns:
                 connection.exec_driver_sql(
                     "ALTER TABLE tasks ADD COLUMN last_error TEXT"
                 )
+            if "kind" not in columns:
+                connection.exec_driver_sql(
+                    "ALTER TABLE tasks ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'"
+                )
+            if "result" not in columns:
+                connection.exec_driver_sql("ALTER TABLE tasks ADD COLUMN result TEXT")
         self._sessions = sessionmaker(engine, expire_on_commit=False)
 
-    def create(self, payload: str, priority: int) -> Task:
+    def create(self, payload: str, priority: int, kind: str = "text") -> Task:
         with self._sessions.begin() as session:
             row = TaskRow(
                 payload=payload,
                 priority=priority,
+                kind=kind,
                 status=TaskStatus.PENDING.value,
                 attempts=0,
                 created_at=datetime.now(UTC),
@@ -85,6 +96,8 @@ class SqlTaskRepository:
             row.status = task.status.value
             row.attempts = task.attempts
             row.last_error = task.last_error
+            row.kind = task.kind
+            row.result = task.result
 
     def delete(self, task_id: int) -> bool:
         with self._sessions.begin() as session:

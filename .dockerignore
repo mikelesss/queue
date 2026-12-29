@@ -5,5 +5,4 @@ __pycache__
 tasks.db
 tests
 docs
-photos/
 demo-*.db

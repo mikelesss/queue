@@ -19,6 +19,8 @@ def test_create_assigns_id_and_defaults(db_url: str) -> None:
     assert task.id == 1
     assert task.status == TaskStatus.PENDING
     assert task.attempts == 0
+    assert task.kind == "text"
+    assert task.result is None
 
 
 def test_get_missing_task_returns_none(db_url: str) -> None:
@@ -35,15 +37,17 @@ def test_list_all_returns_tasks_in_creation_order(db_url: str) -> None:
 
 def test_save_persists_changes(db_url: str) -> None:
     repo = SqlTaskRepository(db_url)
-    task = repo.create("a", 1)
+    task = repo.create("a", 1, "image")
     task.status = TaskStatus.DEAD
     task.attempts = 3
+    task.result = "готово"
 
     repo.save(task)
 
     saved = repo.get(task.id)
     assert saved is not None
     assert (saved.status, saved.attempts) == (TaskStatus.DEAD, 3)
+    assert (saved.kind, saved.result) == ("image", "готово")
 
 
 def test_data_survives_new_repository_instance(db_url: str) -> None:
@@ -89,7 +93,11 @@ def test_old_database_keeps_tasks(db_url: str) -> None:
     repo = SqlTaskRepository(db_url)
     task = repo.list_all()[0]
     assert task.payload == "a"
+    assert task.kind == "text"
     assert task.last_error is None
+    assert task.result is None
     task.last_error = "сбой"
+    task.result = "старый"
     repo.save(task)
-    assert SqlTaskRepository(db_url).list_all()[0].last_error == "сбой"
+    saved = SqlTaskRepository(db_url).list_all()[0]
+    assert (saved.last_error, saved.result) == ("сбой", "старый")

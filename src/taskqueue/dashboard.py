@@ -16,12 +16,16 @@ def card(task: Task) -> str:
     """Показать текст и последнюю ошибку как обычный текст."""
     title = task.payload
     reason = f"<p>{escape(task.last_error)}</p>" if task.last_error else ""
+    result = (
+        f'<p class="result">Результат: {escape(task.result)}</p>' if task.result else ""
+    )
     return f"""
     <article>
-      <small>№{task.id} · приоритет {task.priority}</small>
+      <small>№{task.id} · тип {escape(task.kind)} · приоритет {task.priority}</small>
       <h3>{escape(title)}</h3>
       <small>{task.created_at:%d.%m %H:%M:%S} UTC · ошибок {task.attempts}</small>
       {reason}
+      {result}
     </article>"""
 
 
@@ -58,6 +62,7 @@ article{border-left:4px solid var(--accent);overflow-wrap:anywhere}
 h3{margin:10px 0;font-size:17px}
 small,header p{color:#c1cde0}
 article p{color:#ffb6b6;margin-bottom:0}
+article p.result{color:#63e2b4}
 </style>
 </head>
 <body>

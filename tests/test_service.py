@@ -47,9 +47,10 @@ def test_complete_marks_task_done(service: TaskService) -> None:
     task = add(service, "a", 1)
 
     service.take_next()
-    result = service.complete(task.id)
+    result = service.complete(task.id, "готово")
 
     assert result.status == TaskStatus.DONE
+    assert result.result == "готово"
 
 
 def test_fail_returns_task_to_queue_before_limit(service: TaskService) -> None:

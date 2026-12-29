@@ -34,8 +34,13 @@ class TaskService:
 
     def create(self, data: TaskCreate) -> Task:
         """Создать задачу и сохранить её."""
-        task = self._repo.create(data.payload, data.priority)
-        logger.info("Создана задача %s с приоритетом %s", task.id, task.priority)
+        task = self._repo.create(data.payload, data.priority, data.kind)
+        logger.info(
+            "Создана задача %s типа %s с приоритетом %s",
+            task.id,
+            task.kind,
+            task.priority,
+        )
         return task
 
     def list_tasks(self) -> list[Task]:
@@ -53,10 +58,11 @@ class TaskService:
         logger.info("Задача %s взята в работу", task.id)
         return task
 
-    def complete(self, task_id: int) -> Task:
+    def complete(self, task_id: int, result: str | None = None) -> Task:
         """Отметить задачу выполненной."""
         task = self._running(task_id)
         task.status = TaskStatus.DONE
+        task.result = result
         self._repo.save(task)
         logger.info("Задача %s выполнена", task.id)
         return task

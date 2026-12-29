@@ -7,15 +7,13 @@ import time
 import httpx
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
-from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
-
-from demo.photos import process_photo
 
 logger = logging.getLogger(__name__)
 provider = TracerProvider()
 tracer = provider.get_tracer(__name__)
 API_URL = os.getenv("QUEUE_API", "http://127.0.0.1:8000")
+DELAY_SECONDS = 2
 
 
 class DemoTask(BaseModel):
@@ -23,39 +21,56 @@ class DemoTask(BaseModel):
 
     id: int
     payload: str
+    kind: str = "text"
     attempts: int = 0
 
 
-def _create_task(client: httpx.Client, payload: str, priority: int) -> None:
-    """Создать следующую задачу демо-сценария через API."""
-    response = client.post("/tasks", json={"payload": payload, "priority": priority})
-    response.raise_for_status()
-    logger.info("Создана задача %s, приоритет %s", payload, priority)
+class DemoHandlerError(Exception):
+    """Симулированный сбой демо-обработчика."""
 
 
-def _create_followup_tasks(client: httpx.Client, payload: str) -> None:
-    """Продолжить фото-цепочку, если шаг завершился успешно."""
-    if not payload.startswith("photo:"):
-        return
-    _, key, step = payload.split(":", 2)
-    prefix = f"photo:{key}:"
-    if step == "check":
-        # Сначала добавляем менее срочную задачу, чтобы показать приоритет.
-        _create_task(client, prefix + "info", 3)
-        _create_task(client, prefix + "store", 2)
-        return
-    if step not in {"store", "info"}:
-        return
+def _process_text(task: DemoTask) -> str:
+    """Посчитать слова; текст !error имитирует постоянную ошибку."""
+    if task.payload == "!error":
+        raise DemoHandlerError("Тестовый сбой при обработке !error")
+    return f"слов: {len(task.payload.split())}"
 
-    response = client.get("/tasks")
-    response.raise_for_status()
-    tasks = response.json()
-    done = {str(task["payload"]) for task in tasks if task["status"] == "done"}
-    if not {prefix + "store", prefix + "info"} <= done:
-        return
-    if any(str(task["payload"]) == prefix + "publish" for task in tasks):
-        return
-    _create_task(client, prefix + "publish", 1)
+
+def _process_image() -> str:
+    """Вернуть фиктивный результат обработки изображения."""
+    return "image: 1920x1080 (симуляция)"
+
+
+def _process_payment() -> str:
+    """Вернуть фиктивный результат оплаты."""
+    return "payment: 1499 ₽ (симуляция)"
+
+
+HANDLERS = {
+    "image": _process_image,
+    "payment": _process_payment,
+}
+
+
+def _process_task(task: DemoTask) -> str:
+    """Выбрать обработчик по типу и режиму задачи."""
+    if task.kind == "text":
+        return _process_text(task)
+
+    handler = HANDLERS.get(task.kind)
+    if handler is None:
+        raise DemoHandlerError(f"Неизвестный тип задачи: {task.kind}")
+    if task.payload == "error":
+        raise DemoHandlerError(
+            f"Симулированный постоянный сбой обработчика {task.kind}"
+        )
+    if task.payload == "flaky" and task.attempts == 0:
+        raise DemoHandlerError(f"Симулированный первый сбой обработчика {task.kind}")
+    if task.payload not in {"normal", "flaky"}:
+        raise DemoHandlerError(
+            f"Неизвестный режим {task.payload!r} для типа {task.kind}"
+        )
+    return handler()
 
 
 def process_one(client: httpx.Client) -> bool:
@@ -77,21 +92,12 @@ def process_one(client: httpx.Client) -> bool:
     task = DemoTask.model_validate(response.raise_for_status().json())
     with tracer.start_as_current_span("process_task") as span:
         span.set_attribute("task.id", task.id)
+        span.set_attribute("task.kind", task.kind)
         span.set_attribute("task.attempt", task.attempts + 1)
-        time.sleep(2)  # Чтобы на доске был виден этап «В работе».
+        time.sleep(DELAY_SECONDS)  # Симулируем работу и показываем статус running.
         try:
-            if task.payload.startswith("photo:"):
-                process_photo(task.payload)
-                logger.info("Выполнен шаг %s", task.payload)
-            elif task.payload == "!error":
-                raise ValueError("Тестовый сбой при обработке !error")
-            else:
-                logger.info("Задача %s: слов %s", task.id, len(task.payload.split()))
-        except UnidentifiedImageError:
-            reason = "Не удалось прочитать JPEG или PNG"
-        except (OSError, SyntaxError, Image.DecompressionBombError):
-            reason = "Ошибка чтения или записи фотографии"
-        except ValueError as error:
+            task_result = _process_task(task)
+        except DemoHandlerError as error:
             reason = str(error)
         else:
             reason = ""
@@ -100,11 +106,14 @@ def process_one(client: httpx.Client) -> bool:
             logger.warning("Задача %s: %s", task.id, reason)
             result = client.post(f"/tasks/{task.id}/fail", json={"reason": reason})
         else:
-            result = client.post(f"/tasks/{task.id}/complete")
+            logger.info("Задача %s (%s): %s", task.id, task.kind, task_result)
+            result = client.post(
+                f"/tasks/{task.id}/complete", json={"result": task_result}
+            )
         result.raise_for_status()
         span.set_attribute("task.status", result.json()["status"])
         if not reason:
-            _create_followup_tasks(client, task.payload)
+            span.set_attribute("task.result", task_result)
     return True
 
 

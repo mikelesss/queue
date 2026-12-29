@@ -1,8 +1,6 @@
 """Проверки отдельного веб-стенда и его HTTP-клиента к очереди."""
 
-import json
 from collections.abc import Iterator
-from pathlib import Path
 
 import httpx
 import pytest
@@ -16,40 +14,28 @@ class FakeGateway:
 
     def __init__(self) -> None:
         self.tasks: list[dict[str, object]] = []
-        self.created: list[tuple[str, int]] = []
-        self.failed: list[tuple[int, str]] = []
+        self.created: list[tuple[str, int, str]] = []
 
     def list_tasks(self) -> list[dict[str, object]]:
         return self.tasks
 
-    def create_task(self, payload: str, priority: int) -> dict[str, object]:
-        self.created.append((payload, priority))
+    def create_task(self, payload: str, priority: int, kind: str) -> dict[str, object]:
+        self.created.append((payload, priority, kind))
         task: dict[str, object] = {
             "id": 1,
             "payload": payload,
             "priority": priority,
+            "kind": kind,
             "status": "pending",
             "attempts": 0,
             "last_error": None,
+            "result": None,
         }
         self.tasks.append(task)
         return task
 
-    def take_next(self) -> dict[str, object]:
-        return {"id": 1, "payload": "a", "status": "running"}
-
-    def complete(self, task_id: int) -> dict[str, object]:
-        return {"id": task_id, "status": "done"}
-
-    def fail(self, task_id: int, reason: str) -> dict[str, object]:
-        self.failed.append((task_id, reason))
-        return {"id": task_id, "status": "pending"}
-
     def stats(self) -> dict[str, object]:
         return {"pending": len(self.tasks), "running": 0, "done": 0, "dead": 0}
-
-    def dead_letters(self) -> list[dict[str, object]]:
-        return []
 
 
 @pytest.fixture
@@ -64,12 +50,14 @@ def client(gateway: FakeGateway) -> Iterator[TestClient]:
     app.dependency_overrides.clear()
 
 
-def test_page_has_controls(client: TestClient) -> None:
+def test_page_has_six_handler_buttons(client: TestClient) -> None:
     response = client.get("/")
 
     assert response.status_code == 200
     assert "Тестовый стенд" in response.text
-    assert "Новая задача" in response.text
+    assert response.text.count('data-kind="') == 6
+    for label in ["Image — обычный", "Оплатить", "Image — flaky", "Оплатить — flaky"]:
+        assert label in response.text
 
 
 def test_page_uses_browser_api_url(
@@ -83,17 +71,12 @@ def test_page_uses_browser_api_url(
 
 
 def test_create_task_from_stand(client: TestClient, gateway: FakeGateway) -> None:
-    response = client.post("/api/tasks", json={"payload": "a", "priority": 2})
+    response = client.post(
+        "/api/tasks", json={"payload": "normal", "priority": 2, "kind": "image"}
+    )
 
     assert response.status_code == 200
-    assert gateway.created == [("a", 2)]
-
-
-def test_fail_forwards_reason(client: TestClient, gateway: FakeGateway) -> None:
-    response = client.post("/api/tasks/5/fail", json={"reason": "Тестовый сбой"})
-
-    assert response.status_code == 200
-    assert gateway.failed == [(5, "Тестовый сбой")]
+    assert gateway.created == [("normal", 2, "image")]
 
 
 def test_queue_error_is_returned_with_same_status(gateway: FakeGateway) -> None:
@@ -110,48 +93,6 @@ def test_queue_error_is_returned_with_same_status(gateway: FakeGateway) -> None:
     assert response.json() == {"detail": "Сервис недоступен"}
 
 
-def test_upload_photo_creates_check_task(
-    gateway: FakeGateway, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    app.dependency_overrides[get_gateway] = lambda: gateway
-    with TestClient(app) as client:
-        response = client.post(
-            "/api/uploads",
-            content=b"photo",
-            headers={"Content-Type": "application/octet-stream"},
-        )
-    app.dependency_overrides.clear()
-
-    assert response.status_code == 202
-    payload, priority = gateway.created[0]
-    assert payload.startswith("photo:")
-    assert payload.endswith(":check")
-    assert priority == 1
-    key = payload.split(":")[1]
-    assert (tmp_path / "photos" / key / "upload").read_bytes() == b"photo"
-
-
-def test_feed_reads_posts_for_done_publish(
-    client: TestClient,
-    gateway: FakeGateway,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    key = "a" * 32
-    folder = tmp_path / "photos" / key
-    folder.mkdir(parents=True)
-    post = {"id": key, "image": "original", "details": {"width": 1}}
-    (folder / "post.json").write_text(json.dumps(post), encoding="utf8")
-    gateway.tasks = [{"id": 1, "payload": f"photo:{key}:publish", "status": "done"}]
-
-    response = client.get("/api/feed")
-
-    assert response.status_code == 200
-    assert response.json() == [post]
-
-
 def test_gateway_raises_queue_error() -> None:
     def respond(request: httpx.Request) -> httpx.Response:
         return httpx.Response(409, json={"detail": "Неверный статус"})
@@ -161,6 +102,6 @@ def test_gateway_raises_queue_error() -> None:
         httpx.Client(base_url="http://test", transport=transport) as client,
         pytest.raises(QueueError) as error,
     ):
-        QueueGateway(client).complete(1)
+        QueueGateway(client).stats()
 
     assert error.value.status_code == 409

@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from src.taskqueue.dashboard import render_dashboard
 from src.taskqueue.logging_config import setup_logging
-from src.taskqueue.models import Task, TaskCreate
+from src.taskqueue.models import Task, TaskComplete, TaskCreate
 from src.taskqueue.service import (
     InvalidStatusError,
     QueueEmptyError,
@@ -74,9 +74,13 @@ def take_next(service: Service) -> Task:
 
 
 @app.post("/tasks/{task_id}/complete")
-def complete_task(task_id: int, service: Service) -> Task:
+def complete_task(
+    task_id: int,
+    service: Service,
+    data: Annotated[TaskComplete | None, Body()] = None,
+) -> Task:
     """Отметить задачу выполненной."""
-    return service.complete(task_id)
+    return service.complete(task_id, data.result if data is not None else None)
 
 
 @app.post("/tasks/{task_id}/fail")

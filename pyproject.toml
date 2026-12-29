@@ -14,7 +14,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    { include-group = "demo" },
     "ruff",
     "mypy",
     "testcontainers>=4.9,<5",
@@ -23,9 +22,6 @@ dev = [
     "black",
     "pylint",
     "pre-commit",
-]
-demo = [
-    "pillow>=13.0.0",
 ]
 
 [tool.ruff]

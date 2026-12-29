@@ -34,6 +34,28 @@ def test_create_and_list_tasks(client: TestClient) -> None:
     assert [t["payload"] for t in tasks] == ["a"]
 
 
+def test_kind_and_result_round_trip(client: TestClient) -> None:
+    response = client.post(
+        "/tasks", json={"payload": "normal", "priority": 1, "kind": "image"}
+    )
+    task_id = response.json()["id"]
+    assert response.json()["kind"] == "image"
+    assert response.json()["result"] is None
+
+    client.post("/tasks/next")
+    response = client.post(f"/tasks/{task_id}/complete", json={"result": "image: ok"})
+
+    assert response.json()["result"] == "image: ok"
+    assert client.get("/tasks").json()[0]["result"] == "image: ok"
+
+
+@pytest.mark.parametrize("kind", ["", "   ", "x" * 51])
+def test_invalid_kind_is_rejected(client: TestClient, kind: str) -> None:
+    response = client.post("/tasks", json={"payload": "a", "kind": kind})
+
+    assert response.status_code == 422
+
+
 def test_invalid_priority_is_rejected(client: TestClient) -> None:
     response = client.post("/tasks", json={"payload": "a", "priority": 9})
 
@@ -88,6 +110,20 @@ def test_dashboard_does_not_inject_raw_html(client: TestClient) -> None:
     assert "&lt;b&gt;hi&lt;/b&gt;" in response.text
     assert "<button" not in response.text
     assert "<form" not in response.text
+
+
+def test_dashboard_shows_kind_and_escaped_result(client: TestClient) -> None:
+    task = client.post(
+        "/tasks", json={"payload": "normal", "priority": 1, "kind": "image"}
+    ).json()
+    client.post("/tasks/next")
+    client.post(f"/tasks/{task['id']}/complete", json={"result": "<b>ok</b>"})
+
+    response = client.get("/dashboard")
+
+    assert "тип image" in response.text
+    assert "Результат: &lt;b&gt;ok&lt;/b&gt;" in response.text
+    assert "<b>ok</b>" not in response.text
 
 
 def test_delete_task_in_any_status(client: TestClient) -> None:
