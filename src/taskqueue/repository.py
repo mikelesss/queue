@@ -6,7 +6,7 @@ from src.taskqueue.models import Task
 class TaskRepository(Protocol):
     """Контракт хранилища задач."""
 
-    def create(self, payload: str, priority: int) -> Task: ...
+    def create(self, payload: str, priority: int, kind: str = "text") -> Task: ...
 
     def get(self, task_id: int) -> Task | None: ...
 
@@ -26,8 +26,8 @@ class InMemoryTaskRepository:
         self._tasks: dict[int, Task] = {}
         self._next_id = 1
 
-    def create(self, payload: str, priority: int) -> Task:
-        task = Task(id=self._next_id, payload=payload, priority=priority)
+    def create(self, payload: str, priority: int, kind: str = "text") -> Task:
+        task = Task(id=self._next_id, payload=payload, priority=priority, kind=kind)
         self._next_id += 1
         self._tasks[task.id] = task
         return task

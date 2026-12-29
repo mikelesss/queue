@@ -21,6 +21,10 @@ class QueueEmptyError(Exception):
         super().__init__("Очередь пуста")
 
 
+class InvalidStatusError(Exception):
+    """Результат можно записать только для задачи в работе."""
+
+
 class TaskService:
     """Правила работы очереди: приоритеты, повторы, DLQ."""
 
@@ -30,8 +34,13 @@ class TaskService:
 
     def create(self, data: TaskCreate) -> Task:
         """Создать задачу и сохранить её."""
-        task = self._repo.create(data.payload, data.priority)
-        logger.info("Создана задача %s с приоритетом %s", task.id, task.priority)
+        task = self._repo.create(data.payload, data.priority, data.kind)
+        logger.info(
+            "Создана задача %s типа %s с приоритетом %s",
+            task.id,
+            task.kind,
+            task.priority,
+        )
         return task
 
     def list_tasks(self) -> list[Task]:
@@ -43,24 +52,26 @@ class TaskService:
         pending = [t for t in self._repo.list_all() if t.status == TaskStatus.PENDING]
         if not pending:
             raise QueueEmptyError
-        task = min(pending, key=lambda t: (t.priority, t.created_at))
+        task = min(pending, key=lambda t: (t.priority, t.created_at, t.id))
         task.status = TaskStatus.RUNNING
         self._repo.save(task)
         logger.info("Задача %s взята в работу", task.id)
         return task
 
-    def complete(self, task_id: int) -> Task:
+    def complete(self, task_id: int, result: str | None = None) -> Task:
         """Отметить задачу выполненной."""
-        task = self._get(task_id)
+        task = self._running(task_id)
         task.status = TaskStatus.DONE
+        task.result = result
         self._repo.save(task)
         logger.info("Задача %s выполнена", task.id)
         return task
 
-    def fail(self, task_id: int) -> Task:
+    def fail(self, task_id: int, reason: str = "Ошибка обработки") -> Task:
         """Задача упала: повторить или отправить в DLQ."""
-        task = self._get(task_id)
+        task = self._running(task_id)
         task.attempts += 1
+        task.last_error = reason
         if task.attempts >= self._max_attempts:
             task.status = TaskStatus.DEAD
             logger.warning(
@@ -103,8 +114,10 @@ class TaskService:
             for status in TaskStatus
         }
 
-    def _get(self, task_id: int) -> Task:
+    def _running(self, task_id: int) -> Task:
         task = self._repo.get(task_id)
         if task is None:
             raise TaskNotFoundError(task_id)
+        if task.status != TaskStatus.RUNNING:
+            raise InvalidStatusError("Сначала возьмите задачу в работу")
         return task

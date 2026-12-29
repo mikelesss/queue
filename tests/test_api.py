@@ -34,6 +34,28 @@ def test_create_and_list_tasks(client: TestClient) -> None:
     assert [t["payload"] for t in tasks] == ["a"]
 
 
+def test_kind_and_result_round_trip(client: TestClient) -> None:
+    response = client.post(
+        "/tasks", json={"payload": "normal", "priority": 1, "kind": "image"}
+    )
+    task_id = response.json()["id"]
+    assert response.json()["kind"] == "image"
+    assert response.json()["result"] is None
+
+    client.post("/tasks/next")
+    response = client.post(f"/tasks/{task_id}/complete", json={"result": "image: ok"})
+
+    assert response.json()["result"] == "image: ok"
+    assert client.get("/tasks").json()[0]["result"] == "image: ok"
+
+
+@pytest.mark.parametrize("kind", ["", "   ", "x" * 51])
+def test_invalid_kind_is_rejected(client: TestClient, kind: str) -> None:
+    response = client.post("/tasks", json={"payload": "a", "kind": kind})
+
+    assert response.status_code == 422
+
+
 def test_invalid_priority_is_rejected(client: TestClient) -> None:
     response = client.post("/tasks", json={"payload": "a", "priority": 9})
 
@@ -66,6 +88,7 @@ def test_task_goes_to_dlq_after_three_failures(client: TestClient) -> None:
     task_id = create(client, "a", 1)
 
     for _ in range(3):
+        client.post("/tasks/next")
         client.post(f"/tasks/{task_id}/fail")
 
     assert [t["id"] for t in client.get("/dlq").json()] == [task_id]
@@ -84,7 +107,23 @@ def test_dashboard_does_not_inject_raw_html(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "<b>hi</b>" not in response.text
-    assert "\\u003cb>hi\\u003c/b>" in response.text
+    assert "&lt;b&gt;hi&lt;/b&gt;" in response.text
+    assert "<button" not in response.text
+    assert "<form" not in response.text
+
+
+def test_dashboard_shows_kind_and_escaped_result(client: TestClient) -> None:
+    task = client.post(
+        "/tasks", json={"payload": "normal", "priority": 1, "kind": "image"}
+    ).json()
+    client.post("/tasks/next")
+    client.post(f"/tasks/{task['id']}/complete", json={"result": "<b>ok</b>"})
+
+    response = client.get("/dashboard")
+
+    assert "тип image" in response.text
+    assert "Результат: &lt;b&gt;ok&lt;/b&gt;" in response.text
+    assert "<b>ok</b>" not in response.text
 
 
 def test_delete_task_in_any_status(client: TestClient) -> None:
@@ -110,3 +149,24 @@ def test_clear_removes_all_tasks(client: TestClient) -> None:
 
     assert response.json() == {"deleted": before}
     assert client.get("/tasks").json() == []
+
+
+def test_demo_endpoints_are_not_part_of_service(client: TestClient) -> None:
+    assert client.get("/feed").status_code == 404
+    assert client.post("/uploads", content=b"x").status_code == 404
+
+
+@pytest.mark.parametrize("action", ["complete", "fail"])
+def test_cannot_change_pending_or_finished(client: TestClient, action: str) -> None:
+    task_id = create(client, "a", 3)
+    url = f"/tasks/{task_id}/{action}"
+    assert client.post(url).status_code == 409
+    client.post("/tasks/next")
+    client.post(f"/tasks/{task_id}/complete")
+    assert client.post(url).status_code == 409
+    assert client.get("/tasks").json()[0]["status"] == "done"
+
+
+@pytest.mark.parametrize("payload", ["", "   "])
+def test_empty_text(client: TestClient, payload: str) -> None:
+    assert client.post("/tasks", json={"payload": payload}).status_code == 422
