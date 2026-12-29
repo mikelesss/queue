@@ -16,8 +16,8 @@ jobs:
       - run: uv sync --locked
       - run: uv run pre-commit run --all-files
       - run: uv run black --check .
-      - run: uv run pylint --errors-only src
-      - run: uv run mypy --strict src tests
+      - run: uv run pylint --errors-only src demo
+      - run: uv run mypy --strict src demo tests
       - run: uv run pytest
       - run: docker build -t task-queue:local .
       - run: uv run pytest -o addopts="" -m docker

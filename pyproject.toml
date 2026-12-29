@@ -10,7 +10,6 @@ dependencies = [
     "pydantic>=2",
     "opentelemetry-sdk>=1.29",
     "sqlalchemy>=2.0",
-    "pillow>=13.0.0",
 ]
 
 [dependency-groups]
@@ -23,6 +22,7 @@ dev = [
     "black",
     "pylint",
     "pre-commit",
+    "pillow>=13.0.0",
 ]
 
 [tool.ruff]

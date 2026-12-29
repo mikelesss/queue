@@ -1,24 +1,22 @@
-"""Операции с файлами локальной учебной соцсети."""
+"""Файлы локальной учебной соцсети (демо-сценарий)."""
 
 import json
 import re
 import shutil
 from pathlib import Path
+from typing import cast
 from uuid import uuid4
 
 from PIL import Image
 
 PHOTOS = Path("photos")
-TITLES = {
-    "check": "Проверить файл",
-    "store": "Сохранить фото",
-    "info": "Прочитать размеры",
-    "publish": "Опубликовать пост",
-}
+MAX_PHOTO_BYTES = 10 * 1024 * 1024
 
 
 def receive_photo(content: bytes) -> str:
     """Сохранить загруженные байты во временной папке."""
+    if len(content) > MAX_PHOTO_BYTES:
+        raise ValueError("Максимальный размер файла 10 МБ")
     key = uuid4().hex
     folder = PHOTOS / key
     folder.mkdir(parents=True)
@@ -57,3 +55,22 @@ def process_photo(payload: str) -> None:
             "details": json.loads(info.read_text(encoding="utf8")),
         }
         (folder / "post.json").write_text(json.dumps(post), encoding="utf8")
+
+
+def published_posts(tasks: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Вернуть посты, публикация которых подтверждена задачами в статусе done."""
+    posts: list[dict[str, object]] = []
+    for task in tasks:
+        payload = task.get("payload")
+        if (
+            task.get("status") == "done"
+            and isinstance(payload, str)
+            and payload.startswith("photo:")
+            and payload.endswith(":publish")
+        ):
+            key = payload.split(":")[1]
+            path = PHOTOS / key / "post.json"
+            if path.is_file():
+                post = cast(dict[str, object], json.loads(path.read_text("utf8")))
+                posts.append(post)
+    return posts

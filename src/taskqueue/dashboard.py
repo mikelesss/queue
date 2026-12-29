@@ -3,7 +3,6 @@
 from html import escape
 
 from src.taskqueue.models import Task, TaskStatus
-from src.taskqueue.photos import TITLES
 
 COLUMNS = {
     TaskStatus.PENDING: ("Ожидают", "#ffc368"),
@@ -16,10 +15,6 @@ COLUMNS = {
 def card(task: Task) -> str:
     """Показать текст и последнюю ошибку как обычный текст."""
     title = task.payload
-    if title.startswith("photo:"):
-        parts = title.split(":")
-        if len(parts) == 3:
-            title = f"{TITLES.get(parts[2], parts[2])} · загрузка {parts[1][:8]}"
     reason = f"<p>{escape(task.last_error)}</p>" if task.last_error else ""
     return f"""
     <article>

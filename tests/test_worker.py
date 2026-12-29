@@ -5,7 +5,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from src.taskqueue.worker import process_one
+from demo.worker import process_one
 
 
 @pytest.mark.parametrize(
@@ -26,7 +26,7 @@ def test_result_sent_to_api(text: str, action: str) -> None:
         httpx.Client(
             base_url="http://test", transport=httpx.MockTransport(respond)
         ) as client,
-        patch("src.taskqueue.worker.time.sleep"),
+        patch("demo.worker.time.sleep"),
     ):
         assert process_one(client)
     assert paths == ["/tasks/next", f"/tasks/7/{action}"]

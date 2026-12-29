@@ -115,6 +115,11 @@ def test_clear_removes_all_tasks(client: TestClient) -> None:
     assert client.get("/tasks").json() == []
 
 
+def test_demo_endpoints_are_not_part_of_service(client: TestClient) -> None:
+    assert client.get("/feed").status_code == 404
+    assert client.post("/uploads", content=b"x").status_code == 404
+
+
 @pytest.mark.parametrize("action", ["complete", "fail"])
 def test_cannot_change_pending_or_finished(client: TestClient, action: str) -> None:
     task_id = create(client, "a", 3)

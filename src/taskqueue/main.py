@@ -2,13 +2,12 @@ import os
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from src.taskqueue.dashboard import render_dashboard
 from src.taskqueue.logging_config import setup_logging
 from src.taskqueue.models import Task, TaskCreate
-from src.taskqueue.photos import PHOTOS, receive_photo
 from src.taskqueue.service import (
     InvalidStatusError,
     QueueEmptyError,
@@ -59,8 +58,6 @@ def health() -> dict[str, str]:
 @app.post("/tasks")
 def create_task(data: TaskCreate, service: Service) -> Task:
     """Добавить задачу в очередь."""
-    if data.payload.startswith("photo:"):
-        raise HTTPException(422, "Для фото используйте /uploads")
     return service.create(data)
 
 
@@ -122,33 +119,3 @@ def get_stats(service: Service) -> dict[str, int]:
 def dashboard(service: Service) -> str:
     """Страница с состоянием очереди."""
     return render_dashboard(service.list_tasks())
-
-
-@app.post("/uploads", status_code=202)
-def upload_photo(
-    content: Annotated[bytes, Body(media_type="application/octet-stream")],
-    service: Service,
-) -> Task:
-    """Принять одну фотографию и поставить проверку в очередь."""
-    if len(content) > 10 * 1024 * 1024:
-        raise HTTPException(413, "Максимальный размер файла 10 МБ")
-    return service.start_upload(receive_photo(content))
-
-
-@app.get("/feed")
-def feed(service: Service) -> list[dict[str, object]]:
-    """Показать записи локальной ленты после подтверждения публикации."""
-    import json
-
-    posts = []
-    for task in service.list_tasks():
-        if (
-            task.status == "done"
-            and task.payload.endswith(":publish")
-            and task.payload.startswith("photo:")
-        ):
-            key = task.payload.split(":")[1]
-            path = PHOTOS / key / "post.json"
-            if path.is_file():
-                posts.append(json.loads(path.read_text(encoding="utf8")))
-    return posts

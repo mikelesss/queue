@@ -38,23 +38,6 @@ class TaskService:
         logger.info("Создана задача %s с приоритетом %s", task.id, task.priority)
         return task
 
-    def start_upload(self, key: str) -> Task:
-        """Начать обработку с проверки исходного файла."""
-        return self.create(TaskCreate(payload=f"photo:{key}:check", priority=1))
-
-    def _after_photo_step(self, task: Task) -> None:
-        """Создать только те подзадачи, для которых готовы входные данные."""
-        _, key, step = task.payload.split(":")
-        prefix = f"photo:{key}:"
-        if step == "check":
-            # Сначала добавляем менее срочную задачу, чтобы показать приоритет.
-            self.create(TaskCreate(payload=prefix + "info", priority=3))
-            self.create(TaskCreate(payload=prefix + "store", priority=2))
-        elif step in {"store", "info"}:
-            done = {t.payload for t in self.list_tasks() if t.status == TaskStatus.DONE}
-            if {prefix + "store", prefix + "info"} <= done:
-                self.create(TaskCreate(payload=prefix + "publish", priority=1))
-
     def list_tasks(self) -> list[Task]:
         """Вернуть все задачи."""
         return self._repo.list_all()
@@ -75,8 +58,6 @@ class TaskService:
         task = self._running(task_id)
         task.status = TaskStatus.DONE
         self._repo.save(task)
-        if task.payload.startswith("photo:"):
-            self._after_photo_step(task)
         logger.info("Задача %s выполнена", task.id)
         return task
 

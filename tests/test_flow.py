@@ -4,18 +4,18 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from demo.producer import send_batch
+from demo.worker import process_one
 from src.taskqueue.main import app, get_service
-from src.taskqueue.producer import send_batch
 from src.taskqueue.repository import InMemoryTaskRepository
 from src.taskqueue.service import TaskService
-from src.taskqueue.worker import process_one
 
 
 def test_producer_and_worker() -> None:
     service = TaskService(InMemoryTaskRepository())
     app.dependency_overrides[get_service] = lambda: service
     try:
-        with TestClient(app) as client, patch("src.taskqueue.worker.time.sleep"):
+        with TestClient(app) as client, patch("demo.worker.time.sleep"):
             send_batch(client)
             assert client.get("/stats").json()["pending"] == 3
             for _ in range(5):

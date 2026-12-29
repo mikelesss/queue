@@ -1,4 +1,4 @@
-"""Обработчик текстов и фотографий. Запускается отдельно от API."""
+"""Демонстрационный обработчик: берёт задачи через HTTP и сообщает результат."""
 
 import logging
 import os
@@ -8,13 +8,54 @@ import httpx
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
 from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel
 
-from src.taskqueue.models import Task
-from src.taskqueue.photos import process_photo
+from demo.photos import process_photo
 
 logger = logging.getLogger(__name__)
 provider = TracerProvider()
 tracer = provider.get_tracer(__name__)
+API_URL = os.getenv("QUEUE_API", "http://127.0.0.1:8000")
+
+
+class DemoTask(BaseModel):
+    """Поля задачи, нужные демо-обработчику."""
+
+    id: int
+    payload: str
+    attempts: int = 0
+
+
+def _create_task(client: httpx.Client, payload: str, priority: int) -> None:
+    """Создать следующую задачу демо-сценария через API."""
+    response = client.post("/tasks", json={"payload": payload, "priority": priority})
+    response.raise_for_status()
+    logger.info("Создана задача %s, приоритет %s", payload, priority)
+
+
+def _create_followup_tasks(client: httpx.Client, payload: str) -> None:
+    """Продолжить фото-цепочку, если шаг завершился успешно."""
+    if not payload.startswith("photo:"):
+        return
+    _, key, step = payload.split(":", 2)
+    prefix = f"photo:{key}:"
+    if step == "check":
+        # Сначала добавляем менее срочную задачу, чтобы показать приоритет.
+        _create_task(client, prefix + "info", 3)
+        _create_task(client, prefix + "store", 2)
+        return
+    if step not in {"store", "info"}:
+        return
+
+    response = client.get("/tasks")
+    response.raise_for_status()
+    tasks = response.json()
+    done = {str(task["payload"]) for task in tasks if task["status"] == "done"}
+    if not {prefix + "store", prefix + "info"} <= done:
+        return
+    if any(str(task["payload"]) == prefix + "publish" for task in tasks):
+        return
+    _create_task(client, prefix + "publish", 1)
 
 
 def process_one(client: httpx.Client) -> bool:
@@ -33,7 +74,7 @@ def process_one(client: httpx.Client) -> bool:
     if response.status_code == 404:
         return False
 
-    task = Task.model_validate(response.raise_for_status().json())
+    task = DemoTask.model_validate(response.raise_for_status().json())
     with tracer.start_as_current_span("process_task") as span:
         span.set_attribute("task.id", task.id)
         span.set_attribute("task.attempt", task.attempts + 1)
@@ -62,6 +103,8 @@ def process_one(client: httpx.Client) -> bool:
             result = client.post(f"/tasks/{task.id}/complete")
         result.raise_for_status()
         span.set_attribute("task.status", result.json()["status"])
+        if not reason:
+            _create_followup_tasks(client, task.payload)
     return True
 
 
@@ -71,7 +114,7 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     if os.getenv("SHOW_TRACES") == "1":
         provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
-    with httpx.Client(base_url="http://127.0.0.1:8000") as client:
+    with httpx.Client(base_url=API_URL) as client:
         while True:
             try:
                 if not process_one(client):

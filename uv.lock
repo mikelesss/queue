@@ -1386,7 +1386,6 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "opentelemetry-sdk" },
-    { name = "pillow" },
     { name = "pydantic" },
     { name = "sqlalchemy" },
     { name = "uvicorn" },
@@ -1396,6 +1395,7 @@ dependencies = [
 dev = [
     { name = "black" },
     { name = "mypy" },
+    { name = "pillow" },
     { name = "pre-commit" },
     { name = "pylint" },
     { name = "pytest" },
@@ -1409,7 +1409,6 @@ requires-dist = [
     { name = "fastapi" },
     { name = "httpx", specifier = "<0.29" },
     { name = "opentelemetry-sdk", specifier = ">=1.29" },
-    { name = "pillow", specifier = ">=13.0.0" },
     { name = "pydantic", specifier = ">=2" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "uvicorn" },
@@ -1419,6 +1418,7 @@ requires-dist = [
 dev = [
     { name = "black" },
     { name = "mypy" },
+    { name = "pillow", specifier = ">=13.0.0" },
     { name = "pre-commit" },
     { name = "pylint" },
     { name = "pytest" },
